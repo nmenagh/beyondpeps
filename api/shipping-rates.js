@@ -1,4 +1,5 @@
 const SHIPPO_API_BASE = "https://api.goshippo.com";
+const { hasOpenSharedOrder } = require("./_shared-shipping");
 
 function json(response, statusCode, body) {
   response.statusCode = statusCode;
@@ -288,12 +289,20 @@ module.exports = async function handler(request, response) {
     const body = requestBody(request);
     const addressTo = destinationAddress(body.address);
     const packages = buildPackages(body.items || []);
-    const packageRates = await Promise.all(packages.map((packageInfo) => createShipment(token, addressTo, packageInfo)));
-    const rates = combinePackageRates(packageRates, body.shippingMethods);
+    const [packageRates, freeShipping] = await Promise.all([
+      Promise.all(packages.map((packageInfo) => createShipment(token, addressTo, packageInfo))),
+      hasOpenSharedOrder(addressTo)
+    ]);
+    const combined = combinePackageRates(packageRates, body.shippingMethods);
+    // Free shipping: show only the cheapest method, at $0. The label still buys that rate.
+    const rates = freeShipping && combined.length
+      ? [{ ...combined[0], amount: 0, originalAmount: combined[0].amount, freeShipping: true }]
+      : combined;
 
     json(response, 200, {
       shipmentId: packageRates[0]?.shipmentId || "",
       packageCount: packages.length,
+      freeShipping: Boolean(freeShipping && combined.length),
       rates
     });
   } catch (error) {

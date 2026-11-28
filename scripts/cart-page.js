@@ -463,7 +463,7 @@
         rate.servicelevelToken === previousRate?.servicelevelToken
       ) || rates[0];
       setShippingRates(rates, selected);
-      await renderCart();
+      await renderCart(data.freeShipping ? "Free shipping applied to this order." : "");
     } catch (error) {
       if (calculationSequence !== shippingCalculationSequence) return;
       clearShippingRates();
